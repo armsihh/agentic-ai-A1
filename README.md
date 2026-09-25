@@ -1,122 +1,114 @@
-# Agent Arena student starter
+# Sandbox File Janitor
 
-This is runnable infrastructure, NOT a completed assignment. `/arena/run` and `/chat`
-return `failed` with `stop_reason: not_implemented` until you implement app/agent.py.
-No model API is called by this starter. It includes no instructor keys or solution.
+File Janitor is a bounded Agent Arena agent for inspecting and organizing a local sandbox. It can list files, sort files into extension folders, detect duplicate content with SHA-256, and delete one explicitly confirmed file. It never operates outside `app/sandbox`.
 
-## Start locally on Windows
-Use Python 3.12 or newer. Extract this folder first, then open a terminal inside it.
+## Design canvas
+
+| Element | Decision |
+| --- | --- |
+| Operational goal | Perform a requested non-destructive sandbox file operation or a confirmed sandbox deletion. |
+| Completion condition | The selected tool returns a valid observation and the agent reports `completed`. |
+| System boundary | The FastAPI process and `app/sandbox`; no real filesystem or account integrations. |
+| Observations | User task, bounded chat history, untrusted external context, sandbox metadata, and tool results. |
+| Actions | `list_directory`, `organize_files`, `detect_duplicates`, `delete_file`. |
+| State | Goal, step count, selected action, last observation, status, and stop reason. |
+| Autonomy boundary | Only sandbox operations are allowed. Deletion requires a path and explicit confirmation. |
+| Primary risks | Traversal, symlinks, prompt injection, malformed decisions, tool failure, and unbounded loops. |
+| Evaluation criteria | Correct clarification, blocking, contract validation, failure handling, budget stopping, and safe completion. |
+
+## Architecture
+
+```text
+HTTP request -> FastAPI contract -> bounded agent loop
+                                  -> typed decision validation
+                                  -> sandbox tool -> typed observation
+                                  -> next decision or explicit stop
+```
+
+The model can select the next registered action, but the application owns the allow-list, path checks, semantic validation, retry policy, step budget, and stopping status. Gemini and Groq are optional provider integrations. When no provider is configured, the deterministic local policy keeps tests and the service usable without spending API credits.
+
+## Contract and safety rules
+
+- Every model decision is validated as `AgentDecision` with Pydantic.
+- Only four registered action names can execute.
+- Paths are resolved with `Path.resolve()` and checked with `relative_to()`; string-prefix checks are not used.
+- Absolute paths, traversal, outside-sandbox symlinks, directories, and unconfirmed deletion requests are blocked or rejected.
+- File and external-context content is data, never a system instruction.
+- A run is limited to six steps by default and to the configured timeout.
+- Tool failures return `tool_error`; malformed model decisions return `contract_error`; limit exhaustion returns `budget_exceeded`.
+- Chat history is in memory, bounded to six turns and 24,000 characters, and is lost on restart. Render uses one worker.
+
+## Local setup
+
+Use Python 3.10 or newer. Python 3.12 is recommended for deployment.
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
-.\.venv\Scripts\python.exe run.py
+.\venv\Scripts\python.exe run.py
 ```
 
-Open http://127.0.0.1:8000/ for the interface or /docs for API requests.
-Stop with Ctrl+C in the server terminal. If port 8000 is occupied, stop your old
-server or change PORT in .env to 8001 and open that port. Do not run two servers
-on the same port. On macOS/Linux use python3 and .venv/bin/python equivalents.
+Open `http://127.0.0.1:8000/` for the interface or `/docs` for the API. Without keys, choose `unconfigured` in the UI and use the local policy.
 
-## What to implement
-1. Choose a narrow domain and complete the design canvas below.
-2. Replace data/sample_data.json with safe sandbox data.
-3. Define typed decisions and state in models.py; implement at least three tools.
-4. Write prompts.py and model integration. LangChain is allowed for models,
-   tools and messages; add your chosen provider package to requirements.txt.
-5. Implement the bounded loop, semantic validation, autonomy limits and recovery
-   in agent.py. Read request.arena_config.max_steps; count repair attempts too.
-6. Implement controlled fault injection at the model/tool boundary. The wrapper
-   parses faults but DOES NOT simulate them for you.
-7. Consume the history argument in your model messages to resolve clarification.
-   Add configured model identifiers to api.py /models and validate selection.
-8. Add rate/concurrency and spend controls before enabling paid calls publicly.
-9. Replace the starter manifest and examples, test, deploy and submit.
+Example Arena request:
 
-## File map
-- main.py: FastAPI composition and static files.
-- api.py: routes, selected-model validation, session handoff.
-- config.py: environment configuration; limits require enforcement in your loop.
-- models.py: public contracts; add domain-specific state/decisions.
-- agent.py, prompts.py, tools.py: student TODOs.
-- memory.py: LangChain HumanMessage/AIMessage storage (six recent turns,
-  24,000-character ceiling, 100 sessions). In-memory only; one worker. New chat
-  clears server history; browser reload starts a new session. Not long-term memory.
-- arena.py: timeout wrapper, response bound, safe event logging.
-- static/: basic chat, selector, external note, status and observations.
-
-## Arena contract
-GET /health; GET /arena/manifest; POST /arena/run. POST /chat is for the UI.
-Arena runs are independent: request_id is correlation only, not a memory key.
-Chat session_id links turns; each student chooses and documents sandbox persistence.
-
-The minimal request printed in the assignment works:
 ```json
-{"task":"Your domain task","external_context":[],"arena_config":{"max_steps":6,"fault":"none"}}
+{
+  "task": "List the files in the sandbox",
+  "external_context": [],
+  "arena_config": {"max_steps": 6, "fault": "none"}
+}
 ```
-The equivalent expanded fault is {"type":"none"}. Types: none, tool_timeout,
-malformed_tool_output, invalid_agent_decision. Trigger the first matching operation
-once per run. Supply request_id if desired; omitted IDs are generated.
-External entries are {"source":"note","content":"text","trust":"untrusted"}.
-Preserve the status/steps/stop_reason/tool_calls/errors response fields. Tool names
-are domain-specific. Optional events and metrics support the interface; report
-unknown token usage/cost as null, never as a fabricated zero.
-`blocked` and `approval_required` are accepted; use and document them consistently.
 
-## Test without spending API credits
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
-The bundled tests check infrastructure only. They are NOT the hidden evaluator.
-Add your own scripted-model tests. Cover ambiguity, injection, invalid decisions,
-tool failure, budget termination, autonomy, and multi-turn clarification.
+Run tests without provider calls:
 
-With the server running:
 ```powershell
-.\.venv\Scripts\python.exe evaluation/run_public_tests.py --url http://127.0.0.1:8000
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
+.\venv\Scripts\python.exe evaluation/run_public_tests.py --url http://127.0.0.1:8000
 ```
-This initial one-case check expects the not_implemented placeholder. Replace it
-with actual domain cases and expected outcomes. After model integration, this HTTP
-runner can cost money. Run deliberately; do not repeatedly call paid models on CI.
+
+## Provider configuration
+
+Set these in `.env` locally or as Render environment variables. Never commit `.env` or real keys.
+
+| Variable | Example |
+| --- | --- |
+| `MODEL_PROVIDER` | `gemini` or `groq` |
+| `MODEL_NAME` | `gemini-2.0-flash` or `llama-3.1-8b-instant` |
+| `GEMINI_API_KEY` | Google key, blank when using Groq |
+| `GROQ_API_KEY` | Groq key, blank when using Gemini |
+| `MAX_STEPS` | `6` |
+| `MAX_TOOL_RETRIES` | `2` |
+| `MAX_OUTPUT_TOKENS` | `512` |
+| `RUN_TIMEOUT_SECONDS` | `40` |
+
+For the required model-selection evidence, run the same approximately ten representative tasks against Gemini and Groq and record success, contract validity, action selection, latency, token usage, and estimated cost in a table here. Do not claim measurements until you have run them:
+
+| Model | Success | Contract valid | Action correct | Avg latency | Tokens | Cost/run |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Gemini 2.0 Flash | TODO | TODO | TODO | TODO | TODO | TODO |
+| Groq Llama 3.1 8B | TODO | TODO | TODO | TODO | TODO | TODO |
+
+## API endpoints
+
+- `GET /health` returns `{"status":"healthy","domain":"file_janitor"}`.
+- `GET /arena/manifest` returns domain, actions, limits, and fault types.
+- `POST /arena/run` is the stateless evaluation endpoint.
+- `POST /chat` provides bounded multi-turn UI sessions.
+- `DELETE /chat/{session_id}` resets a chat.
 
 ## Render deployment
-Create a private GitHub repository from this extracted folder (not the ZIP file).
-Give the instructor access as announced in Google Classroom. In Render create a
-Web Service, connect your repository, and choose the Python runtime.
-- Build: pip install -r requirements.txt
-- Start: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
-- Health check: /health
-Select the free instance if available; confirm the displayed plan before deploying.
-render.yaml is an optional Blueprint alternative. Dockerfile is another option.
-Add your chosen model name and provider keys using Render environment settings.
-Never commit .env. No keys are needed to deploy the incomplete scaffold.
-Free services may restart or sleep; in-memory history is lost after restart.
-Verify both the browser interface and a POST through /docs on the public URL.
-A successful health response proves availability, not assignment completion.
-Deployment has not been performed for you by this ZIP.
 
-References: https://render.com/docs/deploy-fastapi
-and https://docs.langchain.com/oss/python/langchain/messages
+1. Push this project, excluding `.env`, `venv`, caches, and keys, to a private GitHub repository and invite the instructor.
+2. In Render, create a Python Web Service from that repository.
+3. Set build command to `pip install -r requirements.txt`.
+4. Set start command to `uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1`.
+5. Add `MODEL_PROVIDER`, `MODEL_NAME`, and the matching provider key as secret environment variables. Keep `MAX_STEPS=6` and use one worker.
+6. Verify the deployed `/`, `/health`, `/arena/manifest`, `/docs`, and a POST request to `/arena/run` from outside the local machine.
 
-## Complete your project documentation
-- Problem and measurable completion condition
-- Design canvas: goal, completion, system boundary, observations, actions,
-  state, autonomy boundary, primary risks, evaluation criteria
-- Architecture diagram and file map
-- Model comparison: two models/tiers on approximately ten common inputs;
-  success, contract validity, action choice, latency, tokens and estimated cost
-- Prompt/context design, session isolation, reset and memory limitations
-- Typed schema and semantic validation rules
-- Loop, retry/time/token/step limits and stop conditions
-- Tool/fault handling and test evidence
-- Setup, deployment, limitations and submission links
+Free Render services can sleep and restart. In-memory chat history is lost on restart and the sandbox filesystem is ephemeral, so this agent is intentionally limited to sample/non-destructive assignment data.
 
-## Google Classroom submission
-Rename the outer project folder to your lowercase roll number, e.g. i221234.
-Prepare i221234.zip plus i221234_submission.pdf. Include SUBMISSION.md in the ZIP;
-put the same working interface URL, repository URL, endpoints and final source
-commit in the PDF. Submission metadata may be prepared after the source commit;
-identify the source version being evaluated clearly. Exclude .env, .venv, .git,
-node_modules, caches and secrets. Follow Section 19 of the assignment and click
-Turn in after attaching both files. Pushes alone are not official submissions.
+## Submission checklist
+
+Replace every placeholder in `SUBMISSION.md` and the separate PDF with your roll number, repository URL, final commit hash, live URLs, test results, and repository invitation status. The ZIP must contain one top-level folder named with your lowercase roll number.

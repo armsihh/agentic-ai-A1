@@ -1,11 +1,12 @@
 {
   "arena_version": "0.1",
-  "agent_name": "Student Starter",
-  "domain": "Choose your domain",
-  "description": "Incomplete scaffold; agent must be implemented",
+  "agent_name": "Sandbox File Janitor",
+  "domain": "File Janitor",
+  "description": "A bounded agent that lists, organizes, hashes, and deletes files only inside its sandbox.",
   "endpoint": "/arena/run",
   "health_endpoint": "/health",
-  "implementation": "starter",
+  "implementation": "completed",
+  "actions": ["list_directory", "organize_files", "detect_duplicates", "delete_file"],
   "fault_types": [
     "none",
     "tool_timeout",

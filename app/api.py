@@ -8,13 +8,17 @@ router = APIRouter()
 @router.get('/')
 def index(): return FileResponse(ROOT / 'app/static/index.html')
 @router.get('/health')
-def health(): return {'status': 'ok', 'implementation': 'starter'}
+def health(): return {'status': 'healthy', 'domain': 'file_janitor'}
 @router.get('/arena/manifest')
 def manifest(): return json.loads((ROOT / 'arena_manifest.json').read_text())
 @router.get('/models')
 def models():
-    # TODO: expose only configured, allowed models; never expose keys.
-    return {'models': ['unconfigured']}
+    configured = []
+    if settings.gemini_api_key:
+        configured.append(settings.model_name if settings.model_provider == 'gemini' else 'gemini-1.5-flash')
+    if settings.groq_api_key:
+        configured.append(settings.model_name if settings.model_provider == 'groq' else 'llama-3.1-8b-instant')
+    return {'models': sorted(set(configured or ['fallback']) | {'unconfigured'})}
 @router.post('/arena/run', response_model=ArenaResponse)
 async def arena_run(payload: ArenaRequest):
     return await execute(payload, model=settings.model_name or 'unconfigured')

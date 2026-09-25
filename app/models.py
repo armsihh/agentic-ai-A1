@@ -1,5 +1,5 @@
-"""Domain-independent HTTP contracts. Add your own decision/state models below."""
-from typing import Literal
+"""Typed contracts shared by the HTTP boundary and the File Janitor loop."""
+from typing import Any, Dict, Literal
 from uuid import uuid4
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 class Contract(BaseModel):
@@ -35,6 +35,8 @@ class ToolTrace(Contract):
     attempt: int = Field(default=1, ge=1, le=3)
     outcome: Literal['success', 'timeout', 'malformed_output', 'rejected', 'exception']
     latency_ms: float = Field(default=0, ge=0)
+    arguments: Dict[str, Any] = Field(default_factory=dict)
+    observation: Dict[str, Any] = Field(default_factory=dict)
 class Metrics(Contract):
     latency_ms: float = Field(default=0, ge=0)
     model_calls: int = Field(default=0, ge=0, le=6)
@@ -52,6 +54,33 @@ class ArenaResponse(Contract):
     errors: list[dict] = Field(default_factory=list)
     events: list[dict] = Field(default_factory=list)
     metrics: Metrics = Field(default_factory=Metrics)
+
+
+class AgentDecision(Contract):
+    status: Literal['continue', 'needs_clarification', 'completed', 'blocked', 'failed']
+    action: str | None = None
+    arguments: Dict[str, Any] = Field(default_factory=dict)
+    user_message: str = Field(default='', max_length=2000)
+
+    @field_validator('action')
+    @classmethod
+    def normalize_action(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class AgentState(Contract):
+    goal: str
+    step: int = Field(default=0, ge=0, le=6)
+    status: str = 'running'
+    selected_action: str | None = None
+    last_observation: Dict[str, Any] = Field(default_factory=dict)
+    stop_reason: str | None = None
+
+
+# Assignment wording uses both names; retain the scaffold names and expose the
+# explicit Run aliases for clients that follow the handout.
+ArenaRunRequest = ArenaRequest
+ArenaRunResponse = ArenaResponse
 class ChatRequest(ArenaRequest):
     session_id: str = Field(min_length=16, max_length=80)
     model: str = Field(default='unconfigured', max_length=120)

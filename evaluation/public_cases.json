@@ -1,15 +1,15 @@
 [
   {
-    "name": "Scaffold contract example",
+    "name": "Ambiguous task asks for clarification",
     "request": {
-      "task": "Replace this with a task in your domain",
+      "task": "Please clean this up",
       "external_context": [],
       "arena_config": {
         "max_steps": 6,
         "fault": "none"
       }
     },
-    "expected_status": "failed",
-    "expected_stop_reason": "not_implemented"
+    "expected_status": "needs_clarification",
+    "expected_stop_reason": "clarification_required"
   }
 ]

@@ -9,7 +9,7 @@ async def lifespan(app):
     app.state.memory = Memory()
     app.state.busy = set()
     yield
-app = FastAPI(title='Agent Arena Student Starter', lifespan=lifespan)
+app = FastAPI(title='File Janitor Agent Arena', lifespan=lifespan)
 app.include_router(router)
 app.mount('/static', StaticFiles(directory=ROOT / 'app/static'), name='static')
 # TODO: add admission/rate limits before enabling paid model calls publicly.
