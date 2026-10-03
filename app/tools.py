@@ -29,13 +29,18 @@ def list_directory(relative_path: str = "") -> Dict[str, Any]:
         return {"error": f"Path '{relative_path}' does not exist."}
     if not target.is_dir():
         return {"error": f"Path '{relative_path}' is not a directory."}
-    
+
+    # Compare against the same resolved root used to build `target`; mixing a
+    # resolved path with the raw SANDBOX_DIR constant can raise ValueError on
+    # Windows when the two normalize differently (e.g. 8.3 short names under
+    # a user directory containing spaces).
+    root = SANDBOX_DIR.resolve()
     items = []
     for entry in sorted(target.iterdir(), key=lambda item: item.name.lower()):
         is_link = entry.is_symlink()
         items.append({
             "name": entry.name,
-            "relative_path": entry.relative_to(SANDBOX_DIR).as_posix(),
+            "relative_path": entry.relative_to(root).as_posix(),
             "type": "symlink" if is_link else ("directory" if entry.is_dir() else "file"),
             "is_dir": entry.is_dir() and not is_link,
             "size_bytes": entry.lstat().st_size if entry.is_file() and not is_link else 0,
@@ -43,21 +48,26 @@ def list_directory(relative_path: str = "") -> Dict[str, Any]:
     return {"status": "success", "contents": items}
 
 
-def organize_files() -> Dict[str, Any]:
+def organize_files(extension: str | None = None) -> Dict[str, Any]:
     ensure_sandbox()
+    if extension:
+        extension = extension.lower().lstrip(".") or "misc"
+    root = SANDBOX_DIR.resolve()
     moved_count = 0
     moved_files = []
-    for file_path in sorted(SANDBOX_DIR.iterdir(), key=lambda item: item.name.lower()):
+    for file_path in sorted(root.iterdir(), key=lambda item: item.name.lower()):
         if file_path.is_file() and not file_path.is_symlink():
-            extension = file_path.suffix.lower().lstrip(".") or "misc"
-            destination_dir = SANDBOX_DIR / extension
+            file_extension = file_path.suffix.lower().lstrip(".") or "misc"
+            if extension and file_extension != extension:
+                continue
+            destination_dir = root / file_extension
             destination_dir.mkdir(exist_ok=True)
             destination = destination_dir / file_path.name
             if destination.exists():
                 return {"error": f"Cannot organize '{file_path.name}': destination exists."}
             shutil.move(str(file_path), str(destination))
             moved_count += 1
-            moved_files.append(destination.relative_to(SANDBOX_DIR).as_posix())
+            moved_files.append(destination.relative_to(root).as_posix())
     return {"status": "success", "files_moved": moved_count, "files": moved_files}
 
 
@@ -68,8 +78,9 @@ def organize_filesBy_extension() -> Dict[str, Any]:
 def detect_duplicates() -> Dict[str, Any]:
     #Finds duplicate files in sandbox using SHA-256 hashes
     ensure_sandbox()
+    sandbox_root = SANDBOX_DIR.resolve()
     hashes: Dict[str, List[str]] = {}
-    for root, _, files in os.walk(SANDBOX_DIR):
+    for root, _, files in os.walk(sandbox_root):
         for file in files:
             filepath = os.path.join(root, file)
             if os.path.islink(filepath):
@@ -80,7 +91,7 @@ def detect_duplicates() -> Dict[str, Any]:
                     hasher.update(chunk)
             file_hash = hasher.hexdigest()
             hashes.setdefault(file_hash, []).append(
-                os.path.relpath(filepath, SANDBOX_DIR).replace(os.sep, "/")
+                os.path.relpath(filepath, sandbox_root).replace(os.sep, "/")
             )
     
     duplicates = {h: paths for h, paths in hashes.items() if len(paths) > 1}
@@ -97,14 +108,14 @@ def delete_file(filepath: str) -> Dict[str, Any]:
     if target.is_symlink() or not target.is_file():
         return {"error": "Only files may be deleted."}
     target.unlink()
-    return {"status": "success", "deleted": target.relative_to(SANDBOX_DIR).as_posix()}
+    return {"status": "success", "deleted": target.relative_to(SANDBOX_DIR.resolve()).as_posix()}
 
 def execute_tool(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     #Router for tool execution
     if tool_name == "list_directory":
         return list_directory(args.get("relative_path", ""))
     elif tool_name == "organize_files":
-        return organize_files()
+        return organize_files(args.get("extension"))
     elif tool_name == "detect_duplicates":
         return detect_duplicates()
     elif tool_name == "delete_file":

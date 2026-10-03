@@ -39,7 +39,7 @@ class ToolTrace(Contract):
     observation: Dict[str, Any] = Field(default_factory=dict)
 class Metrics(Contract):
     latency_ms: float = Field(default=0, ge=0)
-    model_calls: int = Field(default=0, ge=0, le=6)
+    model_calls: int = Field(default=0, ge=0, le=50)
     input_tokens: int | None = Field(default=None, ge=0)
     output_tokens: int | None = Field(default=None, ge=0)
     estimated_cost_usd: float | None = Field(default=None, ge=0)
@@ -54,6 +54,7 @@ class ArenaResponse(Contract):
     errors: list[dict] = Field(default_factory=list)
     events: list[dict] = Field(default_factory=list)
     metrics: Metrics = Field(default_factory=Metrics)
+    warnings: list[str] = Field(default_factory=list, max_length=20)
 
 
 class AgentDecision(Contract):
@@ -65,7 +66,12 @@ class AgentDecision(Contract):
     @field_validator('action')
     @classmethod
     def normalize_action(cls, value):
-        return value.strip() if isinstance(value, str) else value
+        # Registered action names are a fixed, lowercase set (app.agent.ALLOWED_ACTIONS);
+        # a model occasionally returns a casing typo (e.g. "organizE_files") that is
+        # unambiguously one of those names. Normalizing here -- the single place every
+        # decision passes through -- fixes that without weakening validation: the set of
+        # legal actions is unchanged, only incidental casing is forgiven.
+        return value.strip().lower() if isinstance(value, str) else value
 
 
 class AgentState(Contract):
@@ -84,4 +90,3 @@ ArenaRunResponse = ArenaResponse
 class ChatRequest(ArenaRequest):
     session_id: str = Field(min_length=16, max_length=80)
     model: str = Field(default='unconfigured', max_length=120)
-# TODO: define your typed AgentDecision and per-run AgentState.

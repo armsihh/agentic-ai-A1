@@ -7,9 +7,11 @@ class Settings(BaseSettings):
     host: str = '0.0.0.0'
     port: int = 8000
     model_provider: str = 'fallback'
-    model_name: str = 'gemini-2.0-flash'
+    model_name: str = 'gemini-3.8-flash'
     gemini_api_key: str = ''
     groq_api_key: str = ''
+    openrouter_api_key: str = ''
+    openrouter_model: str = 'nvidia/nemotron-3-super-120b-a12b:free'
     max_steps: int = Field(default=6, ge=1, le=6)
     max_tool_retries: int = Field(default=2, ge=0, le=2)
     max_output_tokens: int = Field(default=512, ge=1)
