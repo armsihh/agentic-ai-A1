@@ -1,4 +1,5 @@
 {
-  "note": "Replace with safe data for your domain. Do not use real customer records.",
+  "note": "This domain's sample data is the live sandbox the agent actually operates on, not a static records list -- see app/sandbox/ (docx/, txt/, xlsx/ with two intentionally duplicate .txt files for the detect_duplicates demo). This file is kept only to satisfy the scaffold's expected project layout.",
+  "sample_data_location": "app/sandbox/",
   "records": []
 }
