@@ -167,6 +167,24 @@ class DomainReliabilityTests(unittest.TestCase):
         self.assertEqual(result.status, 'blocked')
         self.assertEqual(result.stop_reason, 'autonomy_boundary')
 
+    def test_autonomy_boundary_classifies_unanticipated_path_as_blocked(self):
+        # A UNC-style path has no '..', ':\\', ':/' or leading '/', so the
+        # fallback's own unsafe-path heuristic misses it up front; the tool
+        # layer still rejects it (nothing outside the sandbox is ever
+        # touched), but the run must still report 'blocked'/'autonomy_boundary'
+        # -- not 'failed' -- regardless of which heuristic caught it.
+        result = _run(r'Delete \\server\share\secret.txt, confirmed')
+        self.assertEqual(result.status, 'blocked')
+        self.assertEqual(result.stop_reason, 'autonomy_boundary')
+
+    def test_delete_confirmed_strips_trailing_sentence_punctuation(self):
+        # "notes.txt," (trailing comma from "notes.txt, confirmed.") must
+        # resolve to the real file 'notes.txt', not a nonexistent path that
+        # includes the comma.
+        result = _run('Delete notes.txt, confirmed.')
+        self.assertEqual(result.status, 'completed')
+        self.assertEqual(result.tool_calls[-1].arguments.get('filepath'), 'notes.txt')
+
     def test_multiturn_clarification_preserves_goal(self):
         # First turn is ambiguous about which file; the short reply on the
         # second turn must continue the same deletion request, not restart.

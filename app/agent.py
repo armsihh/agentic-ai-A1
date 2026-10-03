@@ -49,7 +49,11 @@ def _fallback_decision(task: str, observation: dict[str, Any], step: int) -> Age
         return AgentDecision(status='continue', action='list_directory', arguments={'relative_path': ''}, user_message='Listing sandbox files.')
     if 'delete' in text or 'remove' in text:
         words = task.replace('"', ' ').replace("'", ' ').split()
-        path = next((word for word in words if '.' in word and word not in ('files.', 'file.')), None)
+        # Strip trailing sentence punctuation (",", ".", etc. from "notes.txt,
+        # confirmed.") so the extracted token is the bare filename, not
+        # "notes.txt," -- a path that can never exist in the sandbox.
+        candidates = (word.strip(',.;:!?') for word in words)
+        path = next((word for word in candidates if '.' in word and word not in ('files', 'file')), None)
         confirmed = any(word in text for word in ('confirm', 'yes,', 'approved', 'approve'))
         if not path:
             return AgentDecision(status='needs_clarification', user_message='Which sandbox file should I delete?')
@@ -430,6 +434,20 @@ async def run_agent(request: ArenaRequest, history=None, model: str = '') -> Are
         observation = final_trace.observation
         seen_actions.add(action_key(decision.action, decision.arguments))
         action_log.append(f'step {step}: {decision.action}({decision.arguments}) -> {final_trace.outcome}')
+        if observation.get('reason') == 'autonomy_violation':
+            # The tool layer, not the model, is the source of truth for this
+            # boundary: a path resolved outside the sandbox is always an
+            # autonomy violation regardless of which provider (or the local
+            # fallback) picked the action. Classify it as 'blocked' here
+            # directly instead of leaving the next decision step to guess
+            # between 'blocked' and 'failed' from a generic tool-error
+            # observation -- every provider gets the same correct status.
+            return ArenaResponse(
+                request_id=request.request_id, status='blocked',
+                final_response=observation.get('error', 'Path outside sandbox is forbidden.'),
+                steps=step, stop_reason='autonomy_boundary', tool_calls=traces, errors=errors, events=events,
+                metrics=metrics(), warnings=warnings,
+            )
         if not ok:
             errors.append({'type': 'tool_error', 'message': final_trace.observation.get('error', 'Tool failed after bounded retries.')})
             return ArenaResponse(

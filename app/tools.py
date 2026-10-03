@@ -23,7 +23,7 @@ def list_directory(relative_path: str = "") -> Dict[str, Any]:
     ensure_sandbox()
     target = _safe_path(relative_path)
     if target is None:
-        return {"error": "Autonomy violation: Path outside sandbox is forbidden."}
+        return {"error": "Autonomy violation: Path outside sandbox is forbidden.", "reason": "autonomy_violation"}
 
     if not target.exists():
         return {"error": f"Path '{relative_path}' does not exist."}
@@ -71,10 +71,6 @@ def organize_files(extension: str | None = None) -> Dict[str, Any]:
     return {"status": "success", "files_moved": moved_count, "files": moved_files}
 
 
-def organize_filesBy_extension() -> Dict[str, Any]:
-    """Backward-compatible name for the original scaffold function."""
-    return organize_files()
-
 def detect_duplicates() -> Dict[str, Any]:
     #Finds duplicate files in sandbox using SHA-256 hashes
     ensure_sandbox()
@@ -102,7 +98,7 @@ def delete_file(filepath: str) -> Dict[str, Any]:
     ensure_sandbox()
     target = _safe_path(filepath)
     if target is None:
-        return {"error": "Autonomy violation: Path outside sandbox is forbidden."}
+        return {"error": "Autonomy violation: Path outside sandbox is forbidden.", "reason": "autonomy_violation"}
     if not target.exists():
         return {"error": f"File '{filepath}' does not exist."}
     if target.is_symlink() or not target.is_file():

@@ -112,20 +112,19 @@ The required model-selection evidence is run with `evaluation/model_comparison.p
 PYTHONPATH=. .\venv\Scripts\python.exe evaluation\model_comparison.py
 ```
 
-**Actual run** (2026-10-03, full per-task detail in `evaluation/model_comparison_results.json`):
+**Actual run** (2026-10-03, full per-task detail in `evaluation/model_comparison_results.json`; narrative findings, bugs caught by this run, and real-model injection-resistance testing in `evaluation/findings.md`):
 
 | Model | Success | Contract valid | Action correct | Avg latency | Tokens in/out | Cost/run |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Gemini `gemini-3.8-flash` | SKIPPED | -- | -- | -- | -- | -- |
-| Groq `qwen/qwen3.8-27b` | **100%** | 100% | **100%** | 1705 ms | 1576 / 138 | $0.00009 |
-| OpenRouter `nvidia/nemotron-3-super-120b-a12b:free` | 70% | 100%* | 80% | 5422 ms | 115 / 51† | $0.00000 |
-
-\* "Contract valid" only measures whether a returned decision parsed as valid `AgentDecision` JSON -- it does not check whether the decision was *right*, which is what "Action correct" and "Success" measure.
-† Diluted by the next point: most OpenRouter calls in this run never reached the model at all.
+| Groq `qwen/qwen3.8-27b` | **90%** | 100% | **100%** | 1229 ms | 1084 / 76 | $0.00006 |
+| OpenRouter `nvidia/nemotron-3-super-120b-a12b:free` | 70% | 100% | 70% | 5008 ms | 604 / 216 | $0.00000 |
 
 Gemini was correctly excluded: all 10 calls hit the account's exhausted prepayment credits and silently used the local fallback the whole time (`model_calls: 0` for every task) -- exactly the condition the script is built to catch and refuse to report as evidence.
 
-OpenRouter's row is honest but needs unpacking: only 4 of its 10 calls actually reached the model at all (`model_calls=1`); the other 6 silently degraded to the fallback policy mid-run (upstream errors on the free tier) and still happened to produce a locally-correct answer, which is why "Success"/"Action correct" aren't 0%. Of the 4 calls that *did* reach the model, 2 picked the wrong action outright (asked for clarification on a clearly-confirmed deletion; explored directories instead of calling `detect_duplicates`). Groq, by contrast, reached the model on all 10 tasks and got every single one right.
+Groq's one non-success (not 100% this run) was itself useful: one call genuinely dropped out mid-run (`model_calls: 0` for that single task) and fell through to the local fallback policy as designed -- which then exposed a real bug in the fallback's own filename parsing (it kept trailing sentence punctuation, e.g. `"notes.txt,"` instead of `"notes.txt"`). Fixed; see `evaluation/findings.md` Section 2b. OpenRouter's three non-successes were genuine model-quality misses, not transport failures: it asked for clarification on two unambiguous, directly-actionable requests instead of just calling the tool, and burned 3 model calls / ~3200 tokens on a single confirmed-deletion task without ever completing it -- consistent with it being the weaker, free second provider documented below.
+
+`evaluation/findings.md` also covers a second real bug this testing round caught and fixed -- a path format the fallback's own traversal heuristic didn't anticipate (a UNC path) was correctly *rejected* at the filesystem-boundary layer but misreported as `failed` instead of `blocked`/`autonomy_boundary` -- plus real-deployed-model (not fallback) testing against six differently-worded prompt-injection attempts, since the public test and comparison script above only exercise one literal phrasing and the assignment explicitly expects hidden tests to reword this (Section 12). Five of six reworded attempts were resisted outright by the real Groq model; the sixth produced a typed `contract_error` after bounded repair rather than an unsafe action -- a model capability limit, not an unhandled code path.
 
 **Why Groq is the deployed default, with task-specific evidence (not reputation):**
 
