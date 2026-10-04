@@ -165,3 +165,15 @@ against the real server with Groq as the active provider (not the fallback):
 (`tool_timeout`, `malformed_tool_output`, `invalid_agent_decision`) and the
 prompt-injection case, all driven by genuine model calls rather than the
 deterministic policy.
+
+## 6. End-to-end verification against the live public Render deployment
+
+Repeated Section 5's run against the actual public URL
+(`https://agent-arena-student-uzp2.onrender.com`) after deployment, not just
+localhost: `python evaluation/run_public_tests.py --url
+https://agent-arena-student-uzp2.onrender.com` -- **8/8 public cases passed**
+against the real internet-facing instance. Also manually verified `/health`,
+`/arena/manifest`, `/docs`, and a real `POST /arena/run` ("List the files in
+the sandbox") returning `model_calls: 2` (genuinely reached Groq, not the
+fallback) and the seeded demo sandbox contents, plus a `detect_duplicates`
+call correctly finding the seeded duplicate-content files.

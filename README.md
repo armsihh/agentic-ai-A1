@@ -163,7 +163,9 @@ This is why `MODEL_PROVIDER=groq` / `MODEL_NAME=qwen/qwen3.8-27b` is the deploye
 5. Add `MODEL_PROVIDER`, `MODEL_NAME`, and the matching provider key as secret environment variables. Keep `MAX_STEPS=6` and use one worker.
 6. Verify the deployed `/`, `/health`, `/arena/manifest`, `/docs`, and a POST request to `/arena/run` from outside the local machine.
 
-Free Render services can sleep and restart. In-memory chat history is lost on restart and the sandbox filesystem is ephemeral, so this agent is intentionally limited to sample/non-destructive assignment data.
+**Deployed**: `https://agent-arena-student-uzp2.onrender.com/` (free plan, `MODEL_PROVIDER=groq`). Render's own dashboard states free instances "spin down with inactivity, which can delay requests by 50 seconds or more" on the next request after idling -- this is expected, not a bug, and the client should simply tolerate a slow first response after a period of no traffic.
+
+Free Render services can sleep and restart, and the filesystem is ephemeral (any files the agent creates, moves, or deletes are not preserved across a restart/redeploy). In-memory chat history is likewise lost on restart. Because of this, `app/tools.py::seed_sandbox_if_empty()` repopulates `app/sandbox/` from the committed `data/sandbox_seed/` on every startup whenever the sandbox is empty, so a fresh deploy or a post-sleep restart always has the same safe, non-destructive demo files to operate on instead of starting empty.
 
 ## Known limitations
 
