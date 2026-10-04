@@ -4,8 +4,10 @@ from fastapi.staticfiles import StaticFiles
 from app.api import router
 from app.config import ROOT
 from app.memory import Memory
+from app.tools import seed_sandbox_if_empty
 @asynccontextmanager
 async def lifespan(app):
+    seed_sandbox_if_empty()
     app.state.memory = Memory()
     app.state.busy = set()
     yield

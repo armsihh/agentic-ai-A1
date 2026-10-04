@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 SANDBOX_DIR = Path(__file__).resolve().parent / "sandbox"
+SANDBOX_SEED_DIR = Path(__file__).resolve().parent.parent / "data" / "sandbox_seed"
 
 
 def _safe_path(relative_path: str = "") -> Path | None:
@@ -18,6 +19,21 @@ def _safe_path(relative_path: str = "") -> Path | None:
 
 def ensure_sandbox():
     SANDBOX_DIR.mkdir(parents=True, exist_ok=True)
+
+def seed_sandbox_if_empty():
+    """Populate the sandbox with the committed demo files on a fresh start.
+
+    app/sandbox/ is gitignored (tools mutate it -- organize/delete -- so it's
+    runtime state, not source), and free-tier hosts typically reset the
+    filesystem on every restart/deploy. Without this, a freshly deployed
+    instance has an empty sandbox and the demo interface has nothing to show.
+    """
+    ensure_sandbox()
+    if any(SANDBOX_DIR.iterdir()):
+        return
+    if not SANDBOX_SEED_DIR.is_dir():
+        return
+    shutil.copytree(SANDBOX_SEED_DIR, SANDBOX_DIR, dirs_exist_ok=True)
 
 def list_directory(relative_path: str = "") -> Dict[str, Any]:
     ensure_sandbox()
