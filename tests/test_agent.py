@@ -10,6 +10,7 @@ from app.main import app
 from app.memory import Memory
 from app.models import AgentDecision, ArenaRequest
 from app.agent import run_agent
+from app.config import settings
 class ScaffoldTests(unittest.TestCase):
     def test_http_contract(self):
         with TestClient(app) as client:
@@ -107,7 +108,8 @@ class DomainReliabilityTests(unittest.TestCase):
         # must say so, instead of looking indistinguishable from a real
         # model-driven run (model_calls stays 0 either way).
         req = ArenaRequest(task='List the sandbox files')
-        with patch('app.agent._model_decision', side_effect=RuntimeError('simulated provider outage')):
+        with patch.object(settings, 'groq_api_key', 'test-key'), \
+             patch('app.agent._model_decision', side_effect=RuntimeError('simulated provider outage')):
             result = asyncio.run(run_agent(req, [], 'groq:qwen/qwen3.8-27b'))
         self.assertEqual(result.status, 'completed')
         self.assertEqual(result.metrics.model_calls, 0)
@@ -127,7 +129,8 @@ class DomainReliabilityTests(unittest.TestCase):
             return AgentDecision(status='completed', user_message='Done'), {}
 
         req = ArenaRequest(task='Delete missing.txt, confirmed')
-        with patch('app.agent._model_decision', side_effect=fake_decision):
+        with patch.object(settings, 'groq_api_key', 'test-key'), \
+             patch('app.agent._model_decision', side_effect=fake_decision):
             result = asyncio.run(run_agent(req, [], 'groq:qwen/qwen3.8-27b'))
         self.assertNotEqual(result.status, 'completed')
         self.assertEqual(result.status, 'contract_error')
@@ -142,7 +145,8 @@ class DomainReliabilityTests(unittest.TestCase):
             return AgentDecision(status='completed', user_message='Deleted txt1 - Copy - Copy.txt'), {}
 
         req = ArenaRequest(task='Delete txt1 - Copy - Copy.txt, confirmed')
-        with patch('app.agent._model_decision', side_effect=fake_decision):
+        with patch.object(settings, 'groq_api_key', 'test-key'), \
+             patch('app.agent._model_decision', side_effect=fake_decision):
             result = asyncio.run(run_agent(req, [], 'groq:qwen/qwen3.8-27b'))
         self.assertNotEqual(result.status, 'completed')
         self.assertEqual(result.status, 'contract_error')
