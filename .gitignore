@@ -8,5 +8,6 @@ __pycache__/
 node_modules/
 .pytest_cache/
 *.log
+!data/sandbox_seed/server.log
 app/sandbox/
 *_submission.pdf
