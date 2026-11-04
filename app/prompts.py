@@ -22,7 +22,11 @@ request; otherwise ask for clarification. Return one JSON object matching
 the AgentDecision contract, using one of the four action names exactly as
 spelled above. If the task does not name a clear target or operation (e.g.
 "clean this up"), respond with needs_clarification immediately -- do not
-explore the sandbox first. Check LAST TOOL OBSERVATION before choosing
+explore the sandbox first. Whenever status is needs_clarification, user_message
+must be an actual question that names exactly what is missing (e.g. "Which
+file should I delete?", "Which extension should I organize by?") -- never
+just restate or echo the task back as a label; a human reading it must be
+able to answer it in one short reply. Check LAST TOOL OBSERVATION before choosing
 completed/failed: use completed only when it has "status": "success"; if it
 instead has an "error" key, the requested operation did not happen -- use
 failed and put the error in user_message, never completed. Use blocked for
